@@ -42,6 +42,8 @@ export default function App() {
     location: "",
     targetAudience: "",
     objectives: "",
+    impak: "",
+    penambahbaikan: "",
     userName: "",
     position: "",
     userName1: "",
@@ -60,6 +62,8 @@ export default function App() {
   const [bannerDataUrl, setBannerDataUrl] = useState<string>("");
   const [showPreview, setShowPreview] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
+  const [includeImpakPenambahbaikan, setIncludeImpakPenambahbaikan] = useState(true);
+  const [generatingSection, setGeneratingSection] = useState<"impak" | "penambahbaikan" | "both" | null>(null);
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("GEMINI_API_KEY") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [titleClicks, setTitleClicks] = useState(0);
@@ -174,6 +178,65 @@ export default function App() {
       type: "info",
       message: "Objektif berjaya dijana secara automatik."
     });
+  };
+
+  const generateAISection = async (target: "impak" | "penambahbaikan" | "both") => {
+    if (!formData.programName || !formData.programName.trim()) {
+      setNotification({
+        type: "warning",
+        message: "Sila masukkan nama program terlebih dahulu sebelum menjana Impak atau Penambahbaikan."
+      });
+      return;
+    }
+
+    setNotification(null);
+    setGeneratingSection(target);
+
+    try {
+      const storedKey = localStorage.getItem("GEMINI_API_KEY") || apiKey;
+      const response = await fetch("/api/gemini/generate-section", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-gemini-api-key": storedKey || ""
+        },
+        body: JSON.stringify({
+          programName: formData.programName.trim(),
+          target,
+          objectives: formData.objectives,
+          targetAudience: formData.targetAudience,
+          customApiKey: storedKey || undefined
+        })
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || "Gagal menjana kandungan dengan AI.");
+      }
+
+      setFormData(prev => ({
+        ...prev,
+        ...(typeof data.impak === "string" ? { impak: data.impak } : {}),
+        ...(typeof data.penambahbaikan === "string" ? { penambahbaikan: data.penambahbaikan } : {})
+      }));
+
+      setNotification({
+        type: "success",
+        message:
+          target === "both"
+            ? "Impak & Penambahbaikan (2 poin setiap bahagian) berjaya dijana dan boleh diedit!"
+            : target === "impak"
+              ? "Bahagian Impak (2 poin) berjaya dijana dan boleh diedit!"
+              : "Bahagian Penambahbaikan (2 poin) berjaya dijana dan boleh diedit!"
+      });
+    } catch (err: any) {
+      setNotification({
+        type: "error",
+        message: err?.message || "Gagal menghubungi AI untuk menjana Impak & Penambahbaikan."
+      });
+    } finally {
+      setGeneratingSection(null);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -627,7 +690,7 @@ export default function App() {
   ];
 
   // Reusable Single-Page A4 OPR Report Document Layout - All Fonts Size 12, Taller Natural Header Logo, 6:5 Proportional Images, No Caption Ellipsis
-  // Reusable Single-Page A4 OPR Report Document Layout - All Fonts Size 12, Header Top Breathing Room, 6:5 Images, 2-Enter Signature Gap, and Wide Signing Space
+  // Reusable Single-Page A4 OPR Report Document Layout - All Fonts Size 12, Header Top Breathing Room, 6:5 Images, Optional Impak & Penambahbaikan, 2-Enter Signature Gap, and Wide Signing Space
   const renderDocumentContent = (containerId: string, refInstance?: React.RefObject<HTMLDivElement | null>) => (
     <div 
       id={containerId}
@@ -639,7 +702,7 @@ export default function App() {
         maxHeight: "1123px", 
         backgroundColor: "#ffffff",
         color: "#0f172a",
-        padding: "36px 32px 36px 32px",
+        padding: includeImpakPenambahbaikan ? "30px 32px 26px 32px" : "36px 32px 36px 32px",
         boxSizing: "border-box",
         border: "1px solid #e2e8f0",
         position: "relative",
@@ -667,7 +730,7 @@ export default function App() {
 
       <div style={{ position: "relative", zIndex: 10, display: "flex", flexDirection: "column", width: "100%" }}>
         {/* Header / Banner - With 2-Enter Space Above and Natural Proportions */}
-        <div style={{ marginBottom: "8px" }}>
+        <div style={{ marginBottom: includeImpakPenambahbaikan ? "6px" : "8px" }}>
           <div style={{ textAlign: "center", paddingBottom: "6px", borderBottom: "2px solid #2563eb" }}>
             {bannerDataUrl ? (
               <img 
@@ -677,7 +740,7 @@ export default function App() {
                   width: "auto", 
                   maxWidth: "100%", 
                   height: "auto", 
-                  maxHeight: "90px", 
+                  maxHeight: includeImpakPenambahbaikan ? "84px" : "90px", 
                   objectFit: "contain", 
                   margin: "0 auto", 
                   display: "block" 
@@ -697,7 +760,7 @@ export default function App() {
           </div>
 
           {/* Details Table / Grid - All Fonts Exact Size 12 */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", lineHeight: "1.3", marginTop: "6px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "3px", fontSize: "12px", lineHeight: "1.3", marginTop: "6px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "95px 1fr", gap: "8px", alignItems: "baseline" }}>
               <span style={{ fontWeight: "bold", color: "#475569", textTransform: "uppercase", fontSize: "12px" }}>Program:</span>
               <span style={{ fontWeight: 600, color: "#0f172a", fontSize: "12px" }}>{formData.programName || "—"}</span>
@@ -719,7 +782,7 @@ export default function App() {
               <span style={{ fontWeight: 500, color: "#1e293b", fontSize: "12px" }}>{formData.targetAudience || "—"}</span>
             </div>
             <div style={{ paddingTop: "4px", borderTop: "1px solid #e2e8f0" }}>
-              <div style={{ fontWeight: "bold", color: "#334155", textTransform: "uppercase", fontSize: "12px", marginBottom: "3px" }}>Objektif:</div>
+              <div style={{ fontWeight: "bold", color: "#334155", textTransform: "uppercase", fontSize: "12px", marginBottom: "2px" }}>Objektif:</div>
               <div 
                 style={{ 
                   whiteSpace: "pre-wrap", 
@@ -728,10 +791,10 @@ export default function App() {
                   color: "#1e293b", 
                   fontSize: "12px", 
                   backgroundColor: "#f8fafc", 
-                  padding: "6px 10px", 
+                  padding: "5px 10px", 
                   borderRadius: "0 6px 6px 0", 
                   lineHeight: "1.35", 
-                  minHeight: "36px" 
+                  minHeight: "34px" 
                 }}
               >
                 {formData.objectives || "Tiada objektif dinyatakan."}
@@ -741,7 +804,7 @@ export default function App() {
         </div>
 
         {/* 4 Images Grid - 6:5 Proportionally Elevated Boxes, Full-Fill Without Empty Margin, No Caption Ellipsis */}
-        <div style={{ margin: "2px 0", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+        <div style={{ margin: "2px 0", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
           {images.map((img, idx) => (
             <div 
               key={idx} 
@@ -750,7 +813,7 @@ export default function App() {
                 flexDirection: "column", 
                 alignItems: "center", 
                 backgroundColor: "#f8fafc", 
-                padding: "6px", 
+                padding: "5px", 
                 borderRadius: "6px", 
                 border: "1px solid #e2e8f0" 
               }}
@@ -758,7 +821,7 @@ export default function App() {
               <div 
                 style={{ 
                   width: "100%", 
-                  height: "152px", 
+                  height: includeImpakPenambahbaikan ? "140px" : "152px", 
                   backgroundColor: "#e2e8f0", 
                   borderRadius: "4px", 
                   overflow: "hidden", 
@@ -789,14 +852,14 @@ export default function App() {
               {/* Caption with Font Size 12 & Full Unbroken Multiline Display (NO Ellipsis) */}
               <p 
                 style={{ 
-                  marginTop: "5px", 
+                  marginTop: "4px", 
                   fontSize: "12px", 
                   fontWeight: "bold", 
                   color: "#334155", 
                   textAlign: "center", 
                   textTransform: "uppercase", 
                   letterSpacing: "0.02em",
-                  lineHeight: "1.3",
+                  lineHeight: "1.25",
                   wordBreak: "break-word",
                   whiteSpace: "normal",
                   overflow: "visible",
@@ -809,15 +872,72 @@ export default function App() {
           ))}
         </div>
 
-        {/* 3 Signature Blocks - Jarak 2 Kali Enter Dari Gambar & Ruang Luas untuk Tandatangan */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px", borderTop: "1.5px solid #cbd5e1", paddingTop: "10px", marginTop: "22px" }}>
+        {/* Optional Impak (Left) & Penambahbaikan (Right) Section Before Signatures */}
+        {includeImpakPenambahbaikan && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "8px" }}>
+            {/* Impak - Left */}
+            <div 
+              style={{ 
+                backgroundColor: "#f8fafc", 
+                border: "1px solid #cbd5e1", 
+                borderLeft: "3.5px solid #2563eb", 
+                borderRadius: "0 6px 6px 0", 
+                padding: "6px 10px" 
+              }}
+            >
+              <div style={{ fontSize: "12px", fontWeight: "bold", color: "#1e3a8a", textTransform: "uppercase", marginBottom: "3px" }}>
+                Impak:
+              </div>
+              <div 
+                style={{ 
+                  whiteSpace: "pre-wrap", 
+                  fontSize: "12px", 
+                  color: "#1e293b", 
+                  lineHeight: "1.35", 
+                  wordBreak: "break-word" 
+                }}
+              >
+                {formData.impak || "Tiada impak dinyatakan."}
+              </div>
+            </div>
+
+            {/* Penambahbaikan - Right */}
+            <div 
+              style={{ 
+                backgroundColor: "#f8fafc", 
+                border: "1px solid #cbd5e1", 
+                borderLeft: "3.5px solid #2563eb", 
+                borderRadius: "0 6px 6px 0", 
+                padding: "6px 10px" 
+              }}
+            >
+              <div style={{ fontSize: "12px", fontWeight: "bold", color: "#1e3a8a", textTransform: "uppercase", marginBottom: "3px" }}>
+                Penambahbaikan:
+              </div>
+              <div 
+                style={{ 
+                  whiteSpace: "pre-wrap", 
+                  fontSize: "12px", 
+                  color: "#1e293b", 
+                  lineHeight: "1.35", 
+                  wordBreak: "break-word" 
+                }}
+              >
+                {formData.penambahbaikan || "Tiada penambahbaikan dinyatakan."}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3 Signature Blocks - Jarak ~2 Kali Enter & Ruang Luas untuk Tandatangan */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px", borderTop: "1.5px solid #cbd5e1", paddingTop: "8px", marginTop: includeImpakPenambahbaikan ? "16px" : "22px" }}>
           {/* Penyedia */}
-          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: "120px" }}>
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: includeImpakPenambahbaikan ? "106px" : "120px" }}>
             <div style={{ fontSize: "12px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "0.03em", color: "#64748b" }}>
               Disediakan oleh:
             </div>
             {/* Luas Ruang Tandatangan / Physical Signature Space */}
-            <div style={{ height: "48px" }}></div>
+            <div style={{ height: includeImpakPenambahbaikan ? "38px" : "48px" }}></div>
             <div style={{ borderTop: "1.5px solid #0f172a", paddingTop: "4px" }}>
               <div style={{ fontSize: "12px", fontWeight: "bold", color: "#0f172a", textTransform: "uppercase", lineHeight: "1.3", wordBreak: "break-word", whiteSpace: "normal" }}>
                 {formData.userName || "—"}
@@ -832,12 +952,12 @@ export default function App() {
           </div>
 
           {/* Penyemak */}
-          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: "120px" }}>
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: includeImpakPenambahbaikan ? "106px" : "120px" }}>
             <div style={{ fontSize: "12px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "0.03em", color: "#64748b" }}>
               Disemak oleh:
             </div>
             {/* Luas Ruang Tandatangan / Physical Signature Space */}
-            <div style={{ height: "48px" }}></div>
+            <div style={{ height: includeImpakPenambahbaikan ? "38px" : "48px" }}></div>
             <div style={{ borderTop: "1.5px solid #0f172a", paddingTop: "4px" }}>
               <div style={{ fontSize: "12px", fontWeight: "bold", color: "#0f172a", textTransform: "uppercase", lineHeight: "1.3", wordBreak: "break-word", whiteSpace: "normal" }}>
                 {formData.userName1 || "—"}
@@ -852,12 +972,12 @@ export default function App() {
           </div>
 
           {/* Pengesah (Restricted to 4 Administrator Positions) */}
-          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: "120px" }}>
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: includeImpakPenambahbaikan ? "106px" : "120px" }}>
             <div style={{ fontSize: "12px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "0.03em", color: "#64748b" }}>
               Disahkan oleh:
             </div>
             {/* Luas Ruang Tandatangan / Physical Signature Space */}
-            <div style={{ height: "48px" }}></div>
+            <div style={{ height: includeImpakPenambahbaikan ? "38px" : "48px" }}></div>
             <div style={{ borderTop: "1.5px solid #0f172a", paddingTop: "4px" }}>
               <div style={{ fontSize: "12px", fontWeight: "bold", color: "#0f172a", textTransform: "uppercase", lineHeight: "1.3", wordBreak: "break-word", whiteSpace: "normal" }}>
                 {formData.userName2 || "—"}
@@ -1166,6 +1286,145 @@ export default function App() {
                 </div>
               ))}
             </div>
+          </div>
+
+          <hr className="border-slate-200" />
+
+          {/* Impak & Penambahbaikan Section with Enable/Disable Toggle & AI Generation (2 points each) */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">
+                  Impak & Penambahbaikan
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {includeImpakPenambahbaikan
+                    ? "Aktif — akan dipaparkan di sebelah kiri (Impak) dan kanan (Penambahbaikan) sebelum tandatangan."
+                    : "Dimatikan — bahagian ini tidak akan dimasukkan ke dalam laporan PDF."}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                {includeImpakPenambahbaikan && (
+                  <button
+                    type="button"
+                    onClick={() => generateAISection("both")}
+                    disabled={generatingSection !== null}
+                    className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-800 disabled:text-slate-400 disabled:cursor-not-allowed transition-all bg-blue-50 hover:bg-blue-100 disabled:bg-slate-100 px-3 py-1.5 rounded-lg border border-blue-200 cursor-pointer shadow-xs"
+                  >
+                    {generatingSection === "both" ? (
+                      <>
+                        <span className="animate-spin h-3.5 w-3.5 border-2 border-blue-600 border-t-transparent rounded-full inline-block"></span>
+                        Menjana Kedua-dua...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                        Jana Kedua-duanya Guna AI
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeImpakPenambahbaikan}
+                  onClick={() => setIncludeImpakPenambahbaikan((prev) => !prev)}
+                  className={`relative inline-flex h-7 w-14 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    includeImpakPenambahbaikan ? "bg-blue-600" : "bg-slate-300"
+                  }`}
+                  title={includeImpakPenambahbaikan ? "Matikan bahagian Impak & Penambahbaikan" : "Aktifkan bahagian Impak & Penambahbaikan"}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      includeImpakPenambahbaikan ? "translate-x-8" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+                <span className={`text-xs font-bold uppercase ${includeImpakPenambahbaikan ? "text-blue-700" : "text-slate-500"}`}>
+                  {includeImpakPenambahbaikan ? "Aktif" : "Tidak Aktif"}
+                </span>
+              </div>
+            </div>
+
+            {includeImpakPenambahbaikan && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Impak (Left in PDF) */}
+                <div className="space-y-1.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <div className="flex justify-between items-center gap-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Impak (Kiri)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => generateAISection("impak")}
+                      disabled={generatingSection !== null}
+                      className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-800 disabled:text-slate-400 disabled:cursor-not-allowed transition-all bg-blue-50 hover:bg-blue-100 disabled:bg-slate-100 px-2.5 py-1 rounded-lg border border-blue-200 cursor-pointer shadow-xs"
+                    >
+                      {generatingSection === "impak" ? (
+                        <>
+                          <span className="animate-spin h-3 w-3 border-2 border-blue-600 border-t-transparent rounded-full inline-block"></span>
+                          Menjana...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          Jana Guna AI
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <textarea
+                    name="impak"
+                    value={formData.impak}
+                    rows={3}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-sm font-medium resize-none leading-relaxed bg-white"
+                    placeholder={"1. Impak pertama...\n2. Impak kedua..."}
+                    onChange={handleChange}
+                  ></textarea>
+                  <p className="text-[11px] text-slate-400">
+                    Menjana 2 poin impak sahaja. Teks boleh disunting terus.
+                  </p>
+                </div>
+
+                {/* Penambahbaikan (Right in PDF) */}
+                <div className="space-y-1.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <div className="flex justify-between items-center gap-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Penambahbaikan (Kanan)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => generateAISection("penambahbaikan")}
+                      disabled={generatingSection !== null}
+                      className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-800 disabled:text-slate-400 disabled:cursor-not-allowed transition-all bg-blue-50 hover:bg-blue-100 disabled:bg-slate-100 px-2.5 py-1 rounded-lg border border-blue-200 cursor-pointer shadow-xs"
+                    >
+                      {generatingSection === "penambahbaikan" ? (
+                        <>
+                          <span className="animate-spin h-3 w-3 border-2 border-blue-600 border-t-transparent rounded-full inline-block"></span>
+                          Menjana...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          Jana Guna AI
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <textarea
+                    name="penambahbaikan"
+                    value={formData.penambahbaikan}
+                    rows={3}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-sm font-medium resize-none leading-relaxed bg-white"
+                    placeholder={"1. Penambahbaikan pertama...\n2. Penambahbaikan kedua..."}
+                    onChange={handleChange}
+                  ></textarea>
+                  <p className="text-[11px] text-slate-400">
+                    Menjana 2 poin penambahbaikan sahaja. Teks boleh disunting terus.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <hr className="border-slate-200" />

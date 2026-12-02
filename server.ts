@@ -4,7 +4,7 @@ import { createServer as createViteServer } from "vite";
 import puppeteer from "puppeteer";
 import ejs from "ejs";
 import { fileURLToPath } from "url";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,7 +47,7 @@ app.post(["/api/gemini/generate-objectives", "/gemini/generate-objectives"], asy
     let response = null;
 
     if (ai) {
-      const modelsToTry = ["gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"];
+      const modelsToTry = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
       for (const modelName of modelsToTry) {
         try {
           console.log(`Trying model: ${modelName}`);
@@ -100,6 +100,115 @@ Contoh Output:
       `3. Melahirkan pelajar yang seimbang dari aspek intelek, rohani, emosi, dan jasmani melalui program ini.`
     ].join("\n");
     res.json({ objectives: fallbackObjectives });
+  }
+});
+
+// API Route for Gemini AI Impak & Penambahbaikan Generation (Exactly 2 Points Each)
+app.post(["/api/gemini/generate-section", "/gemini/generate-section"], async (req, res) => {
+  try {
+    const {
+      programName,
+      target = "both",
+      objectives = "",
+      targetAudience = "",
+      customApiKey,
+    } = req.body || {};
+
+    if (!programName || typeof programName !== "string" || !programName.trim()) {
+      return res.status(400).json({ error: "Sila masukkan nama program terlebih dahulu." });
+    }
+
+    const clientKey = customApiKey || (req.headers["x-gemini-api-key"] as string);
+    const ai = getGeminiClient(clientKey);
+    if (!ai) {
+      return res.status(400).json({
+        error: "Kunci API Gemini belum dikonfigurasi. Sila semak Settings > Secrets atau tetapan API.",
+      });
+    }
+
+    const cleanName = programName.trim();
+    const extraContext = [
+      targetAudience?.trim() ? `Sasaran: ${targetAudience.trim()}` : "",
+      objectives?.trim() ? `Objektif:\n${objectives.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const prompt = `Anda adalah pembantu pengurusan laporan sekolah (One Page Report - OPR) di Malaysia.
+Berdasarkan maklumat program berikut:
+Nama Program: "${cleanName}"
+${extraContext ? extraContext : ""}
+
+Tugas anda:
+${
+  target === "impak"
+    ? "Jana bahagian IMPAK program sahaja."
+    : target === "penambahbaikan"
+      ? "Jana bahagian PENAMBAHBAIKAN program sahaja."
+      : "Jana bahagian IMPAK dan bahagian PENAMBAHBAIKAN untuk program ini."
+}
+
+Peraturan Wajib:
+1. Mesti jana TEPAT 2 poin bernombor sahaja untuk setiap bahagian (bermula dengan "1. " pada baris pertama dan "2. " pada baris kedua). Jangan hasilkan 3 poin atau lebih.
+2. Setiap poin mestilah 1 ayat yang ringkas, padat, jelas, dan profesional dalam Bahasa Melayu (maksimum 12-15 patah perkataan setiap poin) supaya muat dalam laporan 1 muka surat A4.
+3. Jangan gunakan simbol bullet (- atau *) dan jangan letak sebarang tajuk atau teks pengenalan.`;
+
+    const properties: Record<string, any> = {};
+    const required: string[] = [];
+
+    if (target === "impak" || target === "both") {
+      properties.impak = {
+        type: Type.STRING,
+        description: "Tepat 2 poin impak program bernombor 1. dan 2. dipisahkan dengan baris baharu.",
+      };
+      required.push("impak");
+    }
+
+    if (target === "penambahbaikan" || target === "both") {
+      properties.penambahbaikan = {
+        type: Type.STRING,
+        description: "Tepat 2 poin penambahbaikan program bernombor 1. dan 2. dipisahkan dengan baris baharu.",
+      };
+      required.push("penambahbaikan");
+    }
+
+    const modelsToTry = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+    let lastError: any = null;
+
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties,
+              required,
+            },
+          },
+        });
+
+        const rawText = response?.text?.trim();
+        if (rawText) {
+          const parsed = JSON.parse(rawText);
+          return res.json(parsed);
+        }
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`Model ${modelName} failed on /api/gemini/generate-section:`, err?.message || err);
+      }
+    }
+
+    return res.status(502).json({
+      error: lastError?.message || "Gagal menjana kandungan daripada Gemini AI. Sila cuba sebentar lagi.",
+    });
+  } catch (error: any) {
+    console.error("Section Generation Error:", error);
+    return res.status(500).json({
+      error: error?.message || "Ralat pelayan semasa menjana Impak & Penambahbaikan.",
+    });
   }
 });
 

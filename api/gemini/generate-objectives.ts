@@ -46,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
         });
 
-        const modelsToTry = ['gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+        const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
         for (const modelName of modelsToTry) {
           try {
             const response = await ai.models.generateContent({

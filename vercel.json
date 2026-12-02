@@ -12,6 +12,10 @@
       "destination": "/api/gemini/generate-objectives"
     },
     {
+      "source": "/api/gemini/generate-section",
+      "destination": "/api/gemini/generate-section"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/server.ts"
     }
